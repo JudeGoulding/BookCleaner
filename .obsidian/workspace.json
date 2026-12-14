@@ -190,6 +190,7 @@
   },
   "active": "87605ef91f9bb154",
   "lastOpenFiles": [
+    "tests/test_unpacker.py",
     "tests/fixtures/TestBook.epub",
     "tests/fixtures",
     "tests/test_placeholder.py",
@@ -204,7 +205,6 @@
     "Unpacker.py",
     "FileGrader.py",
     "Scope.md",
-    "TestBook.epub",
     "Process Breakdowns/Book unpacker.md",
     "Process Breakdowns/Backup current file.md",
     "Process Breakdowns/Write each chapter to a new file.md",
