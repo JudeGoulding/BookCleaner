@@ -13,12 +13,12 @@
             "state": {
               "type": "markdown",
               "state": {
-                "file": "File Grading.md",
+                "file": "Scope.md",
                 "mode": "source",
                 "source": false
               },
               "icon": "lucide-file",
-              "title": "File Grading"
+              "title": "Scope"
             }
           }
         ]
@@ -188,16 +188,23 @@
       "bases:Create new base": false
     }
   },
-  "active": "9b683d7ed548e903",
+  "active": "87605ef91f9bb154",
   "lastOpenFiles": [
+    "tests/fixtures/TestBook.epub",
+    "tests/fixtures",
+    "tests/test_placeholder.py",
+    "plugin/__init__.py",
+    "core/__init__.py",
+    "tests",
+    "core",
+    "plugin",
+    "README.md",
+    "Module Plans.md",
+    "File Grading.md",
     "Unpacker.py",
     "FileGrader.py",
-    "Module Plans.md",
     "Scope.md",
-    "File Grading.md",
     "TestBook.epub",
-    "ORIGINAL UNFIXED Do Androids Dream of Electric Sheep_ - Dick, Philip K_.epub",
-    "README.md",
     "Process Breakdowns/Book unpacker.md",
     "Process Breakdowns/Backup current file.md",
     "Process Breakdowns/Write each chapter to a new file.md",
@@ -208,7 +215,6 @@
     "Process Breakdowns/Fix word translation errors.md",
     "Process Breakdowns/Fix formatting errors.md",
     "Process Breakdowns/Create stylesheet.md",
-    "Process Breakdowns/File stitching.md",
-    "Process Breakdowns"
+    "Process Breakdowns/File stitching.md"
   ]
 }
