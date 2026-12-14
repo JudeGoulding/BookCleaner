@@ -54,27 +54,148 @@ def main():
 
         for item in container.spine_iter:
             print(f"\nSpine item: {item[1]}")
+        
+        print("\n")
 
-        for name in html_files:
-            try:
-                content = container.raw_data(name)
-                print(f"\nContent of {name}:\n")
-                print(content[:500])  # Print first 500 characters
+        # Get Chapter(s)
+        # open toc.ncx and extract napvoint labels and content src
+        toc_path = container.name_path_map.get("toc.ncx")
+        toc_ch_list = []
+        if toc_path:
+            namespace = {'ncx': 'http://www.daisy.org/z3986/2005/ncx/'}
+            toc_content = container.raw_data("toc.ncx")
+            toc_root = ET.fromstring(toc_content)
+            for element in toc_root.iter():
+                if element.tag.endswith('navPoint'):
+                    # Get the text from the navLabel element
+                    label_element = element.find("ncx:navLabel/ncx:text", namespace)
+                    label = label_element.text
+                    
+                    # Get content src from the navPoint element
+                    content = element.find("ncx:content", namespace)
+                    content_src = content.get('src')
+                    fragment = content_src.split('#')[-1] if '#' in content_src else "Start of File"
+                    print(f"Label: {label}, Content src: {fragment}")
+                    toc_ch_list.append((label, content_src))
+        try:
+            for item, name, linear in container.spine_iter:
+                    content = container.raw_data(name)
+                    print(f"\nContent of {name}:\n")
+                    
+                    print("Total Word count:", len(re.findall(r'\w+', content)))
                 
-                print("Total Word count:", len(re.findall(r'\w+', content)))
+            # I want to process the chapters in order, going directly to their source files
+            # Use TOC to get the chapters in this file. I have the link target and exact names,
+            # though they may be split up in the file.
+            # Fetch each chapter and then the first 100 characters of it
+            for chapter in toc_ch_list:
+                # chapter[0]is the name and chapter[1] is the exactr path#link target
+                chapter_file = chapter[1].split('#')[0]  # Get the file part of the chapter src
+                chapter_link = chapter[1].split('#')[-1] if '#' in chapter[1] else None  # Get the link part of the chapter src
+                # If the link is null then it is the first one in the file and we can search from the top
 
-                # Get Chapter(s)
-                # Normalise content to remove whitespace and newlines for easier parsing
-                content = re.sub(r'\s+', ' ', content)
-                tree = ET.fromstring(content)
-                # Get all h3 elements from content
-                h3_elements = tree.findall('.//{http://www.w3.org/1999/xhtml}h3')
-                chapters = [''.join(h3.itertext()).strip() for h3 in h3_elements]
-                print("Chapters found:", chapters)
+                # open chapter file
+                working_file = container.raw_data(chapter_file)
+
+                fragment_found = False
+                chapter_text = ""
+                chapter_text_end = ""
+                chapter_element = None
+                chapter_label = ""
+
+                # Both branches will have a file and need a parent map
+                chapter_content = ET.fromstring(working_file)
+                parent_map = {
+                    child: parent
+                    for parent in chapter_content.iter()
+                    for child in parent
+                }
+                
+                if chapter_link:
+                    chapter_element = next(
+                    (element for element in chapter_content.iter()
+                    if element.get('id') == chapter_link),
+                    None
+                )
+                
+                else:
+                    chapter_element = next(
+                    (element for element in chapter_content.iter()
+                    if ''.join(element.itertext()).strip() == chapter[0].strip()),
+                    None
+                )
+
+                if chapter_element is not None:
+                    # Get the parent <Part> object and take the first 200 characters of the next text content
+                    siblings = list(parent_map.get(chapter_element))
+                    index = siblings.index(chapter_element)
+                    next_sibling = siblings[index + 1] if index + 1 < len(siblings) else None
+                    
+                    chapter_text = ''.join(chapter_element.itertext()) + ''.join(next_sibling.itertext())
+                    fragment_found = True
+                    chapter_label = ''.join(chapter_element.itertext())
+                
+
+                        
+                    # Extract the first 200 characters of the chapter text
+                    # We are already in toc_ch_list
+                    current_chapter_index = toc_ch_list.index(chapter)
+                    next_chapter_index = current_chapter_index + 1
+                    # Check if we have reached the end of the file
+                    if next_chapter_index == len(toc_ch_list): # The next chapter does not exist
+                        parent = parent_map.get(chapter_element)
+                        chapter_text_end = ''.join(parent.itertext())[-200:]
+                    else: # The next chapter does exist
+                        next_chapter = toc_ch_list[next_chapter_index]
+                        next_chapter_file = next_chapter[1].split('#')[0]  # Get the file part of the chapter src
+                        next_chapter_link = next_chapter[1].split('#')[-1] if '#' in chapter[1] else None  # Get the link part of the chapter src
+                        print(f"Current chapter: {chapter[0]} {chapter[1]}\n Next Chapter: {next_chapter[0]} {next_chapter[1]}")
+                        if chapter_file != next_chapter: # The next chapter exists but in the next file
+                            parent = parent_map.get(chapter_element)
+                            chapter_text_end = ''.join(parent.itertext())[-200:]
+                        else: # The next chapter exists and is in this file, therefore must have a fragment
+                            next_chapter_element = next(
+                            (element for element in chapter_content.iter()
+                            if element.get('id') == chapter_link),
+                            None
+                            )
+
+                            # Get the parent <Part> object and take the first 200 characters of the last text content
+                            next_siblings = list(parent_map.get(next_chapter_element))
+                            next_index = siblings.index(next_chapter_element)
+                            chapter_end_sibling = siblings[index - 1]
+                            chapter_text_end = ''.join(chapter_end_sibling.itertext())
 
 
-            except Exception as error:
-                print(f"Failed to read {name}: {error}")
+
+
+
+
+
+                # TOC Chapter name
+                rpt_chapter_name = chapter[0]
+                # source file
+                rpt_chapter_file = chapter_file
+                # link fragment
+                rpt_chapter_link = chapter_link
+                # Fragment found
+                rpt_fragment_found = fragment_found
+                # Extracted heading
+                rpt_chapter_label = chapter_label.strip()
+
+                # Match
+                rpt_match = rpt_chapter_name.strip() == rpt_chapter_label.strip() if rpt_chapter_label else False
+                # Extract first and last 200 characters of the chapter text
+                rpt_extract = chapter_text[:200] + "...\n..." + chapter_text_end[-200:]
+
+                print(f"\nChapter: {rpt_chapter_name}\n File: {rpt_chapter_file}\n Link: {rpt_chapter_link}\n Fragment Found: {rpt_fragment_found}\n Extracted Heading: {rpt_chapter_label}\n Match: {rpt_match}\n Extract: {rpt_extract}")
+
+                        
+                            
+
+
+        except Exception as error:
+            print(f"Failed to read {name}: {error}")
 
     except Exception as error:
         print(f"Failed to open EPUB: {error}")
