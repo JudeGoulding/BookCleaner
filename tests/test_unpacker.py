@@ -83,7 +83,11 @@ def main():
                     print(f"\nContent of {name}:\n")
                     
                     print("Total Word count:", len(re.findall(r'\w+', content)))
-                
+        
+        except Exception as error:
+            print(f"Failed to read {name}: {error}")
+
+        try:
             # I want to process the chapters in order, going directly to their source files
             # Use TOC to get the chapters in this file. I have the link target and exact names,
             # though they may be split up in the file.
@@ -141,35 +145,40 @@ def main():
                     # We are already in toc_ch_list
                     current_chapter_index = toc_ch_list.index(chapter)
                     next_chapter_index = current_chapter_index + 1
+                    
                     # Check if we have reached the end of the file
                     if next_chapter_index == len(toc_ch_list): # The next chapter does not exist
                         parent = parent_map.get(chapter_element)
                         chapter_text_end = ''.join(parent.itertext())[-200:]
+                    
                     else: # The next chapter does exist
                         next_chapter = toc_ch_list[next_chapter_index]
                         next_chapter_file = next_chapter[1].split('#')[0]  # Get the file part of the chapter src
-                        next_chapter_link = next_chapter[1].split('#')[-1] if '#' in chapter[1] else None  # Get the link part of the chapter src
+                        next_chapter_link = next_chapter[1].split('#')[-1] if '#' in next_chapter[1] else None  # Get the link part of the chapter src
                         print(f"Current chapter: {chapter[0]} {chapter[1]}\n Next Chapter: {next_chapter[0]} {next_chapter[1]}")
-                        if chapter_file != next_chapter: # The next chapter exists but in the next file
+                        
+
+                        if (chapter_file != next_chapter_file or next_chapter_link == None) and chapter_link != None: # The next chapter exists but in the next file
                             parent = parent_map.get(chapter_element)
                             chapter_text_end = ''.join(parent.itertext())[-200:]
+                        
                         else: # The next chapter exists and is in this file, therefore must have a fragment
                             next_chapter_element = next(
                             (element for element in chapter_content.iter()
-                            if element.get('id') == chapter_link),
+                            if element.get('id') == next_chapter_link),
                             None
                             )
-
                             # Get the parent <Part> object and take the first 200 characters of the last text content
                             next_siblings = list(parent_map.get(next_chapter_element))
+                            print("Next chapter file:", next_chapter_file)
+                            print("Current chapter file:", chapter_file)
+                            print("Next chapter link:", next_chapter_link)
+                            print("Next chapter element:", next_chapter_element)
+                            print("Next parent:", parent_map.get(next_chapter_element).tag)
+                            print("Current element in next parent's children:", chapter_element in next_siblings)
                             next_index = siblings.index(next_chapter_element)
                             chapter_end_sibling = siblings[index - 1]
                             chapter_text_end = ''.join(chapter_end_sibling.itertext())
-
-
-
-
-
 
 
                 # TOC Chapter name
@@ -190,12 +199,8 @@ def main():
 
                 print(f"\nChapter: {rpt_chapter_name}\n File: {rpt_chapter_file}\n Link: {rpt_chapter_link}\n Fragment Found: {rpt_fragment_found}\n Extracted Heading: {rpt_chapter_label}\n Match: {rpt_match}\n Extract: {rpt_extract}")
 
-                        
-                            
-
-
         except Exception as error:
-            print(f"Failed to read {name}: {error}")
+            print(f"Failed to process report:{error}")
 
     except Exception as error:
         print(f"Failed to open EPUB: {error}")
