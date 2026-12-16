@@ -3,8 +3,44 @@ import sys
 from pathlib import Path
 import re
 import xml.etree.ElementTree as ET
-
+from contextlib import redirect_stdout
 from calibre.ebooks.oeb.polish.container import get_container
+
+def printChildren(element, n=0, link_targets=None):
+    if link_targets is None:
+        link_targets = set()
+
+    # Get element information
+    element_id = element.get('id')
+    element_class = element.get('class')
+    text_preview = ' '.join((element.text or '').split())[:50]
+
+    # Highlight chapter link targets
+    marker = " <<< LINK TARGET" if element_id in link_targets else ""
+
+    # Build the output
+    indent = " " * (n * 2)
+    details = f"{element.tag}"
+
+    if element_id:
+        details += f" id='{element_id}'"
+
+    if element_class:
+        details += f" class='{element_class}'"
+
+    if text_preview:
+        details += f" | text: {text_preview!r}"
+
+    print(f"{indent}{details}{marker}")
+
+    # Recursively print immediate children
+    children = list(element)
+
+    if not children:
+        return
+
+    for child in children:
+        printChildren(child, n + 1, link_targets)
 
 
 def main():
@@ -77,17 +113,36 @@ def main():
                     fragment = content_src.split('#')[-1] if '#' in content_src else "Start of File"
                     print(f"Label: {label}, Content src: {fragment}")
                     toc_ch_list.append((label, content_src))
+        
+        
+        link_targets = {
+            content_src.split('#', 1)[1]
+            for label, content_src in toc_ch_list
+            if '#' in content_src
+        }
+        
+        
         try:
+            n = 0
             for item, name, linear in container.spine_iter:
                     content = container.raw_data(name)
                     print(f"\nContent of {name}:\n")
                     
                     print("Total Word count:", len(re.findall(r'\w+', content)))
-        
+                    
+                    root = ET.fromstring(content)
+                    with open(f"epub_structure{n}.txt", "w", encoding="utf-8") as output:
+                        with redirect_stdout(output):
+                            printChildren(root, link_targets=link_targets)
+
+                    n += 1
+                    
+                    
         except Exception as error:
             print(f"Failed to read {name}: {error}")
 
         try:
+            return 1
             # I want to process the chapters in order, going directly to their source files
             # Use TOC to get the chapters in this file. I have the link target and exact names,
             # though they may be split up in the file.
@@ -146,6 +201,8 @@ def main():
                     current_chapter_index = toc_ch_list.index(chapter)
                     next_chapter_index = current_chapter_index + 1
                     
+                    # Get the last 200 characters of the chapter
+                    # Chapters may not be in the same div or object, but they may be
                     # Check if we have reached the end of the file
                     if next_chapter_index == len(toc_ch_list): # The next chapter does not exist
                         parent = parent_map.get(chapter_element)

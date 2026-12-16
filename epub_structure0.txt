@@ -1,0 +1,9 @@
+{http://www.w3.org/1999/xhtml}html
+  {http://www.w3.org/1999/xhtml}head
+    {http://www.w3.org/1999/xhtml}meta
+    {http://www.w3.org/1999/xhtml}meta
+    {http://www.w3.org/1999/xhtml}title | text: 'Cover'
+    {http://www.w3.org/1999/xhtml}style | text: '@page {padding: 0pt; margin:0pt} body { text-align'
+  {http://www.w3.org/1999/xhtml}body
+    {http://www.w3.org/2000/svg}svg
+      {http://www.w3.org/2000/svg}image
