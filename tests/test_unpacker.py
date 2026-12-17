@@ -6,6 +6,8 @@ import xml.etree.ElementTree as ET
 from contextlib import redirect_stdout
 from calibre.ebooks.oeb.polish.container import get_container
 
+# run with clear; and calibre-debug ./tests/test_unpacker.py ./tests/fixtures/TestBook.epub
+
 def printChildren(element, n=0, link_targets=None):
     if link_targets is None:
         link_targets = set()
@@ -121,7 +123,7 @@ def main():
             if '#' in content_src
         }
         
-        
+        '''
         try:
             n = 0
             for item, name, linear in container.spine_iter:
@@ -140,9 +142,101 @@ def main():
                     
         except Exception as error:
             print(f"Failed to read {name}: {error}")
-
+        '''
         try:
-            return 1
+            n = 0
+            chapter_list = []
+            next_chapt = toc_ch_list[n]
+
+
+            current_chapter_content = []
+            current_chapter = ["Preface", "Unknown"]
+            current_chapter_file = ""
+
+            for item, name, linear in container.spine_iter:
+                content = container.raw_data(name)
+                root = ET.fromstring(content)
+
+                parent_map = {
+                    child: parent
+                    for parent in root.iter()
+                    for child in parent
+                }
+
+                for element in root.iter():
+                    # if it is a new chapter, update the counters to follow
+                    # it must also have the nav element of the chapter in the TOC
+                    # It has a link fragment if it is in the same file
+                    # Therefore when a file ends some things need to be reset and it needs to look for something else
+                        next_link = next_chapt[1].split('#')[-1] if '#' in next_chapt[1] else "Start of File"
+                        next_file = next_chapt[1].split('#')[0] if '#' in next_chapt[1] else next_chapt[1]
+
+                        if next_file == name and (
+                            element.get('id') == next_link
+                            or (next_link == "Start of File" and ''.join(element.itertext()).strip() == next_chapt[0])
+                        ):
+                           
+                            # Start of paragraph, start adding content to a counter
+                            # Add previous chapter & counter to the list, if there was one
+                            if len(current_chapter) != 0:
+                                chapter_list.append([current_chapter[0], current_chapter_content])
+                                print(f"Finished chapter {current_chapter[0]}, Next {next_chapt[0]}")
+                                print(f"Collected {len(current_chapter_content)} items")
+                            
+                            current_chapter = next_chapt
+                            current_chapter_file = current_chapter[1].split('#')[0] if '#' in current_chapter[1] else current_chapter[1]
+                            current_chapter_content = [] # wipe the counter now it has been saved
+
+
+                            print("MATCHED ELEMENT:", element.tag)
+                            print("ID:", element.get('id'))
+                            print("TEXT:", repr(''.join(element.itertext())))
+
+                            n += 1
+                            if n >= len(toc_ch_list):
+                                next_chapt = ["None", "None"]
+                            else:
+                                next_chapt = toc_ch_list[n]
+
+
+                            print(f"TOC index: {n}")
+                            print(f"Next chapter: {next_chapt}")
+                            print(f"Current file: {name}") 
+
+                            print(f"Starting chapter {current_chapter[0]}")
+                        
+                        
+                        else:
+                            # append paragraph or image elements to chapter_content 
+                            if element.tag.endswith('p'):
+                                current_chapter_content.append(element)
+                            elif element.tag.endswith('img'):
+                                # Take it if it isnt already in a parent p
+                                parent = parent_map.get(element)
+                                if not parent.tag.endswith('p'):
+                                    current_chapter_content.append(element)
+
+                # at the end of the file add the final chapter and content to list
+                # Add previous chapter & counter to the list, if there was one
+            if len(current_chapter) != 0:
+                chapter_list.append([current_chapter[0], current_chapter_content])
+            
+            print(f"Finished chapter {current_chapter[0]}, Finished book")
+
+            for chapter in chapter_list:
+                print(
+                    f"Chapter: {chapter[0]}, "
+                    f"Elements collected: {len(chapter[1])}"
+                )
+
+            for chapter_counter in chapter_list:
+                with open(f"outputs/Ch{chapter_counter[0]}.txt", "w", encoding="utf-8") as output:
+                        with redirect_stdout(output):
+                            print(f"Chapter {chapter_counter[0].upper()}")
+                            print(chapter_counter[0], len(chapter_counter[1]))
+                            for content in chapter_counter[1]:
+                                print(ET.tostring(content, encoding="unicode"))
+            '''
             # I want to process the chapters in order, going directly to their source files
             # Use TOC to get the chapters in this file. I have the link target and exact names,
             # though they may be split up in the file.
@@ -255,7 +349,7 @@ def main():
                 rpt_extract = chapter_text[:200] + "...\n..." + chapter_text_end[-200:]
 
                 print(f"\nChapter: {rpt_chapter_name}\n File: {rpt_chapter_file}\n Link: {rpt_chapter_link}\n Fragment Found: {rpt_fragment_found}\n Extracted Heading: {rpt_chapter_label}\n Match: {rpt_match}\n Extract: {rpt_extract}")
-
+            '''
         except Exception as error:
             print(f"Failed to process report:{error}")
 
@@ -264,6 +358,11 @@ def main():
         return 1
     return 0
 
+
+    # Rules i want
+    # - if p ends without a . or " then join it to the next one It's</p><p> the best way... -> It's the best way
+    # - Remove whitespace between a letter and the next punctuation: "Thanks !" -> "Thanks!"
+    # - Remove whitespace after a quotation mark is opened or closed, closed should start a new p " Thanks!" And.. -> "Thanks!"</p><p>And... 
 
 if __name__ == "__main__":
     sys.exit(main())

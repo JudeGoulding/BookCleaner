@@ -26,15 +26,132 @@ from calibre.ebooks.oeb.polish.container import get_container
 # usage calibre-debug ./BookProcessor.py -- ./tests/fixtures/TestBook.epub
 
 #### Open the book
-def main():
-    book_path = Path(sys.argv[1]).expanduser().resolve()
-
-    if not book_path.is_file():
-            print(f"Error: File not found: {book_path}")
-            return 1
+def BookProcess(book_path):
 
     try:
         container = get_container(str(book_path), tweak_mode=True)
+
+
+        # Get Chapter(s)
+        toc_ch_list = getTOCList(container)
+        
+        # Get chapter contents into list
+        chapters_list = getChapterContents(container) # [chapter_name, [chapter content]]
+
+        # Now I can iterate through them and make a report or corrections
+
+
+
+
+
+
     except Exception as error:
             print(f"Failed to open EPUB: {error}")
             return 1
+
+def getTOCList(container):
+    # open toc.ncx and extract napvoint labels and content src
+    toc_path = container.name_path_map.get("toc.ncx")
+    toc_ch_list = [] # Name, filename, link target
+    if toc_path:
+        namespace = {'ncx': 'http://www.daisy.org/z3986/2005/ncx/'}
+        toc_root, toc_parent_map = getRootElementAndParentMap("toc.ncx")
+        
+        # .iter is every single element in the file, not just the direct children
+        for element in toc_root.iter():
+            if element.tag.endswith('navPoint'):
+                # Get the text from the navLabel element
+                label_element = element.find("ncx:navLabel/ncx:text", namespace)
+                label = label_element.text
+                
+                # Get content src from the navPoint element
+                content = element.find("ncx:content", namespace)
+                content_src = content.get('src').split('#')
+                fragment = content_src[-1] if '#' in content.get('src') else "NONE"
+                
+                # print(f"Label: {label}, Content src: {fragment}")
+                toc_ch_list.append((label, content_src[0], fragment))
+    return toc_ch_list
+
+def getRootElementAndParentMap(filename):
+    content = container.raw_data(filename)
+    root = ET.fromstring(content)
+    parent_map = {
+                    child: parent
+                    for parent in content.iter()
+                    for child in parent
+                }
+    return root, parent_map
+
+def getChapterContents(container):
+    n = 0
+    chapter_list = []
+    next_chapt = toc_ch_list[n]
+
+
+    current_chapter_content = []
+    current_chapter = ["Preface", "Unknown"]
+    current_chapter_file = ""
+
+    for item, name, linear in container.spine_iter:
+        content = container.raw_data(name)
+        root = ET.fromstring(content)
+
+        parent_map = {
+            child: parent
+            for parent in root.iter()
+            for child in parent
+        }
+
+        for element in root.iter():
+            # if it is a new chapter, update the counters to follow
+            # it must also have the nav element of the chapter in the TOC
+            # It has a link fragment if it is in the same file
+            # Therefore when a file ends some things need to be reset and it needs to look for something else
+                next_link = next_chapt[1].split('#')[-1] if '#' in next_chapt[1] else "Start of File"
+                next_file = next_chapt[1].split('#')[0] if '#' in next_chapt[1] else next_chapt[1]
+
+                if next_file == name and (
+                    element.get('id') == next_link
+                    or (next_link == "Start of File" and ''.join(element.itertext()).strip() == next_chapt[0])
+                ):
+                    
+                    # Start of paragraph, start adding content to a counter
+                    # Add previous chapter & counter to the list, if there was one
+                    if len(current_chapter) != 0:
+                        chapter_list.append([current_chapter[0], current_chapter_content])
+                    
+                    current_chapter = next_chapt
+                    current_chapter_file = current_chapter[1].split('#')[0] if '#' in current_chapter[1] else current_chapter[1]
+                    current_chapter_content = [] # wipe the counter now it has been saved
+
+                    n += 1
+                    if n >= len(toc_ch_list):
+                        next_chapt = ["None", "None"]
+                    else:
+                        next_chapt = toc_ch_list[n]                        
+                
+                else:
+                    # append paragraph or image elements to chapter_content 
+                    if element.tag.endswith('p'):
+                        current_chapter_content.append(element)
+                    elif element.tag.endswith('img'):
+                        # Take it if it isnt already in a parent p
+                        parent = parent_map.get(element)
+                        if not parent.tag.endswith('p'):
+                            current_chapter_content.append(element)
+
+        # at the end of the file add the final chapter and content to list
+        # Add previous chapter & counter to the list, if there was one
+    if len(current_chapter) != 0:
+        chapter_list.append([current_chapter[0], current_chapter_content])
+
+    return chapter_list
+
+book_path = Path(sys.argv[1]).expanduser().resolve()
+
+if not book_path.is_file():
+        print(f"Error: File not found: {book_path}")
+        return 1
+
+BookProcess(book_path)
