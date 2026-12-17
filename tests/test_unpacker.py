@@ -208,13 +208,18 @@ def main():
                         
                         else:
                             # append paragraph or image elements to chapter_content 
-                            if element.tag.endswith('p'):
+                            if (element.text and element.text.strip()) or element.tag.endswith('img'):
+                                #Check the parent isnt' the title heading
                                 current_chapter_content.append(element)
+                            
+                            '''
                             elif element.tag.endswith('img'):
                                 # Take it if it isnt already in a parent p
                                 parent = parent_map.get(element)
                                 if not parent.tag.endswith('p'):
                                     current_chapter_content.append(element)
+
+                            '''
 
                 # at the end of the file add the final chapter and content to list
                 # Add previous chapter & counter to the list, if there was one
@@ -229,6 +234,76 @@ def main():
                     f"Elements collected: {len(chapter[1])}"
                 )
 
+            
+
+        # Now I can iterate through them and make a report or corrections
+        # Current corrections I want are, in order or processing:
+        # - Remove all trailing or leading whitespace from paragraph contents -> .strip()
+        # - Remove whitespace between a letter and the next punctuation: "Thanks !" -> "Thanks!"
+        # - Remove whitespace between adjacent punctuation: ". . ." -> "..."
+        # - Add a space between punctuation and the next letter, unless there is a number either side
+        # - if p ends without punctuation, except ';' and ',', then join it to the next one: It's  </p><p> the best way... -> It's the best way
+        # - Remove whitespace after a quotation mark is opened or closed, closed should start a new p " Thanks!" And.. -> "Thanks!"</p><p>And...
+        
+
+        # If letter at the end of the p then merge with the next, preserving formatting and whitespace
+
+            for chapter_cleaning_counter in chapter_list:
+                
+                
+                cleaned_content = []
+
+                # Do each one individually and clean up into a singal loop later
+                print(f"Cleaning chapter {chapter_cleaning_counter[0]}")
+                merge_temp = ""
+                for dirty_index, dirty in enumerate(chapter_cleaning_counter[1]):
+                    clean = None
+                    # Skip text with a link, like contents pages and indexes
+                    if dirty.get('href'):
+                        clean = dirty # Don't mess with the links but still keep them
+                    
+                    elif dirty.text:
+                        clean = ET.Element("p")
+                        clean.text = dirty.text
+                        # handle join before further processing
+                        if merge_temp != "":
+                            clean.text = merge_temp + dirty.text
+                            merge_temp = ""
+
+                        # if ends with a letter or number on its own then hold it for merging with the next?
+                        # Also check if the next paragraph needs to be merged into this one, if it starts with just an " without a space
+                    
+                        is_last_element = dirty_index >= len(chapter_cleaning_counter[1]) - 1
+                        if not is_last_element:
+                            next_element = chapter_cleaning_counter[1][dirty_index+1]
+                            next_element_merge_up = False
+                            next_element_text = next_element.text if next_element.text else "None"
+
+                            if (dirty.text[-1].isalnum() or dirty.text[-1] == ' ' or dirty.text[-1] == ',') or next_element_text.startswith(('"', '"/n')):
+                                #print(f"{dirty.text}\nNeeds to be merged")
+                                merge_temp = dirty.text
+                                dirty.text = "-MERGED-"
+                                #chapter_cleaning_counter[1].remove(dirty)
+                            
+                    if dirty.text != "-MERGED-" and clean != None:
+                        clean.text = clean.text.strip()
+                        cleaned_content.append(clean)
+
+                    
+                chapter_cleaning_counter[1] = cleaned_content
+
+                # Check first element, remove if it matches the heading. Remove the heading from the front otherwise
+                first_p = chapter_cleaning_counter[1][0]
+                ch_name = chapter_cleaning_counter[0]
+                if first_p.text == ch_name:
+                    chapter_cleaning_counter[1] = chapter_cleaning_counter[1][1:]
+                elif first_p.text.casefold().startswith(ch_name.casefold()):
+                    chapter_cleaning_counter[1][0].text = chapter_cleaning_counter[1][0].text[len(ch_name):].strip()
+                
+                heading = ET.Element("h1")
+                heading.text = chapter_cleaning_counter[0]
+                chapter_cleaning_counter[1].insert(0, heading)
+
             for chapter_counter in chapter_list:
                 with open(f"outputs/Ch{chapter_counter[0]}.txt", "w", encoding="utf-8") as output:
                         with redirect_stdout(output):
@@ -236,6 +311,7 @@ def main():
                             print(chapter_counter[0], len(chapter_counter[1]))
                             for content in chapter_counter[1]:
                                 print(ET.tostring(content, encoding="unicode"))
+
             '''
             # I want to process the chapters in order, going directly to their source files
             # Use TOC to get the chapters in this file. I have the link target and exact names,
@@ -359,11 +435,7 @@ def main():
     return 0
 
 
-    # Rules i want
-    # - if p ends without a . or " then join it to the next one It's</p><p> the best way... -> It's the best way
-    # - Remove whitespace between a letter and the next punctuation: "Thanks !" -> "Thanks!"
-    # - Remove whitespace after a quotation mark is opened or closed, closed should start a new p " Thanks!" And.. -> "Thanks!"</p><p>And... 
-
+    
 if __name__ == "__main__":
     sys.exit(main())
 

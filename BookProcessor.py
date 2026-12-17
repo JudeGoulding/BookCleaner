@@ -39,12 +39,22 @@ def BookProcess(book_path):
         chapters_list = getChapterContents(container) # [chapter_name, [chapter content]]
 
         # Now I can iterate through them and make a report or corrections
+        # Current corrections I want are, in order or processing:
+        # - Remove all trailing or leading whitespace from paragraph contents -> .strip()
+        # - Remove whitespace between a letter and the next punctuation: "Thanks !" -> "Thanks!"
+        # - Remove whitespace between adjacent punctuation: ". . ." -> "..."
+        # - Add a space between punctuation and the next letter, unless there is a number either side
+        # - if p ends without punctuation, except ';' and ',', then join it to the next one It's  </p><p> the best way... -> It's the best way
+        # - Remove whitespace after a quotation mark is opened or closed, closed should start a new p " Thanks!" And.. -> "Thanks!"</p><p>And...
+        
+        for chapter in chapter_list:
+            chapter[1] = cleanChapterBody(chapter) #This is noe a <body> rather than a list of elements
 
+            # Make a new epub
+            # Process each into an XHTML file
+            # Regenerate Contents page
 
-
-
-
-
+                
     except Exception as error:
             print(f"Failed to open EPUB: {error}")
             return 1
@@ -145,13 +155,69 @@ def getChapterContents(container):
         # Add previous chapter & counter to the list, if there was one
     if len(current_chapter) != 0:
         chapter_list.append([current_chapter[0], current_chapter_content])
-
     return chapter_list
+
+def cleanChapterBody(chapter_cleaning_counter):
+    
+    cleaned_content = getChapterContents(chapter_cleaning_counter)
+
+    # Check first element, remove if it matches the heading. Remove the heading from the front otherwise
+    first_p = cleaned_content[0]
+    ch_name = chapter_cleaning_counter[0]
+    if first_p.text == ch_name:
+        cleaned_content = cleaned_content[1:]
+    elif first_p.text.casefold().startswith(ch_name.casefold()):
+        cleaned_content[0].text = cleaned_content[0].text[len(ch_name):].strip()
+    
+    heading = ET.Element("h1")
+    heading.text = chapter_cleaning_counter[0]
+    cleaned_content.insert(0, heading)
+
+    cleaned_body = ET.Element("body")
+    cleaned_body.extend(cleaned_content)
+    return cleaned_body
+
+def getCleanChapterContent(chapter_cleaning_counter):
+    cleaned_content = []
+
+    merge_temp = ""
+    for dirty_index, dirty in enumerate(chapter_cleaning_counter[1]):
+        clean = None
+        # Skip text with a link, like contents pages and indexes
+        if dirty.get('href'):
+            clean = dirty # Don't mess with the links but still keep them
+        
+        elif dirty.text:
+            clean = ET.Element("p")
+            clean.text = dirty.text
+            # handle join before further processing
+            if merge_temp != "":
+                clean.text = merge_temp + dirty.text
+                merge_temp = ""
+
+            # if ends with a letter or number on its own then hold it for merging with the next?
+            # Also check if the next paragraph needs to be merged into this one, if it starts with just an " without a space
+        
+            is_last_element = dirty_index >= len(chapter_cleaning_counter[1]) - 1
+            if not is_last_element:
+                next_element = chapter_cleaning_counter[1][dirty_index+1]
+                next_element_merge_up = False
+                next_element_text = next_element.text if next_element.text else "None"
+
+                if (dirty.text[-1].isalnum() or dirty.text[-1] == ' ' or dirty.text[-1] == ',') or next_element_text.startswith(('"', '"/n')):
+                    merge_temp = dirty.text
+                    dirty.text = "-MERGED-"
+                
+        if dirty.text != "-MERGED-" and clean != None:
+            clean.text = clean.text.strip()
+            cleaned_content.append(clean)
+
 
 book_path = Path(sys.argv[1]).expanduser().resolve()
 
 if not book_path.is_file():
         print(f"Error: File not found: {book_path}")
         return 1
+
 
 BookProcess(book_path)
