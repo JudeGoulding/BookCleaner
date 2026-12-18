@@ -1,7 +1,6 @@
-
+import os
 import sys
 from pathlib import Path
-import re
 import xml.etree.ElementTree as ET
 from contextlib import redirect_stdout
 from calibre.ebooks.oeb.polish.container import get_container
@@ -304,13 +303,15 @@ def main():
                 heading.text = chapter_cleaning_counter[0]
                 chapter_cleaning_counter[1].insert(0, heading)
 
-            for chapter_counter in chapter_list:
-                with open(f"outputs/Ch{chapter_counter[0]}.txt", "w", encoding="utf-8") as output:
+            os.mkdir("./outputs")
+            for chapter_index, chapter_counter in enumerate(chapter_list):
+                with open(f"outputs/Ch{chapter_index:04d} -- {chapter_counter[0]}.xhtml", "w", encoding="utf-8") as output:
                         with redirect_stdout(output):
                             print(f"Chapter {chapter_counter[0].upper()}")
                             print(chapter_counter[0], len(chapter_counter[1]))
-                            for content in chapter_counter[1]:
-                                print(ET.tostring(content, encoding="unicode"))
+                            cleaned_body = ET.Element("body")
+                            cleaned_body.extend(chapter_counter[1])
+                            print(ET.tostring(cleaned_body, encoding="unicode"))
 
             '''
             # I want to process the chapters in order, going directly to their source files

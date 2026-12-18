@@ -211,7 +211,7 @@ def getCleanChapterContent(chapter_cleaning_counter):
         if dirty.text != "-MERGED-" and clean != None:
             clean.text = clean.text.strip()
             cleaned_content.append(clean)
-
+    return cleaned_content
 
 book_path = Path(sys.argv[1]).expanduser().resolve()
 
