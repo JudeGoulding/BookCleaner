@@ -257,7 +257,6 @@ def main():
                 merge_temp = ""
                 for dirty_index, dirty in enumerate(chapter_cleaning_counter[1]):
                     clean = None
-                    # Skip text with a link, like contents pages and indexes
                     if dirty.get('href'):
                         clean = dirty # Don't mess with the links but still keep them
                     
@@ -284,11 +283,11 @@ def main():
                                 dirty.text = "-MERGED-"
                                 #chapter_cleaning_counter[1].remove(dirty)
                             
-                    if dirty.text != "-MERGED-" and clean != None:
+                    if dirty.text != "-MERGED-" and clean != None and not dirty.tag.endswith("img"):
                         clean.text = clean.text.strip()
                         cleaned_content.append(clean)
-
-                    
+                    elif dirty.tag.endswith("img"):
+                        cleaned_content.append(dirty) # Keep image tags they are fine on their own
                 chapter_cleaning_counter[1] = cleaned_content
 
                 # Check first element, remove if it matches the heading. Remove the heading from the front otherwise
@@ -302,15 +301,23 @@ def main():
                 heading = ET.Element("h1")
                 heading.text = chapter_cleaning_counter[0]
                 chapter_cleaning_counter[1].insert(0, heading)
-
-            os.mkdir("./outputs")
+            try:
+                os.mkdir("./outputs", True)
+            except FileExistsError: 
+                print("Folder esits, skipping creation")
             for chapter_index, chapter_counter in enumerate(chapter_list):
                 with open(f"outputs/Ch{chapter_index:04d} -- {chapter_counter[0]}.xhtml", "w", encoding="utf-8") as output:
                         with redirect_stdout(output):
                             print(f"Chapter {chapter_counter[0].upper()}")
                             print(chapter_counter[0], len(chapter_counter[1]))
+
+                            #print("<body>")
+                            #for element in chapter_counter[1]:
+                                #print(ET.tostring(element, encoding="unicode"))
+                            #print("</body>")
                             cleaned_body = ET.Element("body")
                             cleaned_body.extend(chapter_counter[1])
+                            ET.indent(cleaned_body)
                             print(ET.tostring(cleaned_body, encoding="unicode"))
 
             '''

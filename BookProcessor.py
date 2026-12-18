@@ -36,16 +36,16 @@ def BookProcess(book_path):
         toc_ch_list = getTOCList(container)
         
         # Get chapter contents into list
-        chapters_list = getChapterContents(container) # [chapter_name, [chapter content]]
+        chapters_list = getChapterContents(container, toc_ch_list) # [chapter_name, [chapter content]]
 
         # Now I can iterate through them and make a report or corrections
         # Current corrections I want are, in order or processing:
-        # - Remove all trailing or leading whitespace from paragraph contents -> .strip()
-        # - Remove whitespace between a letter and the next punctuation: "Thanks !" -> "Thanks!"
-        # - Remove whitespace between adjacent punctuation: ". . ." -> "..."
-        # - Add a space between punctuation and the next letter, unless there is a number either side
-        # - if p ends without punctuation, except ';' and ',', then join it to the next one It's  </p><p> the best way... -> It's the best way
-        # - Remove whitespace after a quotation mark is opened or closed, closed should start a new p " Thanks!" And.. -> "Thanks!"</p><p>And...
+        # [x] Remove all trailing or leading whitespace from paragraph contents -> .strip()
+        # [ ] Remove whitespace between a letter and the next punctuation: "Thanks !" -> "Thanks!"
+        # [ ] Remove whitespace between adjacent punctuation: ". . ." -> "..."
+        # [/] Add a space between punctuation and the next letter, unless there is a number either side
+        # [x] if p ends without punctuation, except ';' and ',', then join it to the next one It's  </p><p> the best way... -> It's the best way
+        # [/] Remove whitespace after a quotation mark is opened or closed, closed should start a new p " Thanks!" And.. -> "Thanks!"</p><p>And...
         
         for chapter in chapter_list:
             chapter[1] = cleanChapterBody(chapter) #This is noe a <body> rather than a list of elements
@@ -59,13 +59,15 @@ def BookProcess(book_path):
             print(f"Failed to open EPUB: {error}")
             return 1
 
+# Takes a container and returns a list of chapters where each has:
+# [chapter name, source file, navpoint link fragment]
 def getTOCList(container):
     # open toc.ncx and extract napvoint labels and content src
     toc_path = container.name_path_map.get("toc.ncx")
     toc_ch_list = [] # Name, filename, link target
     if toc_path:
         namespace = {'ncx': 'http://www.daisy.org/z3986/2005/ncx/'}
-        toc_root, toc_parent_map = getRootElementAndParentMap("toc.ncx")
+        toc_root, toc_parent_map = getRootElementAndParentMap(container, "toc.ncx")
         
         # .iter is every single element in the file, not just the direct children
         for element in toc_root.iter():
@@ -83,7 +85,9 @@ def getTOCList(container):
                 toc_ch_list.append((label, content_src[0], fragment))
     return toc_ch_list
 
-def getRootElementAndParentMap(filename):
+# Takes Container and Filename, returns root element and a map of the tree
+# where each element has a parent attached and each parent has a list of children in order
+def getRootElementAndParentMap(container, filename):
     content = container.raw_data(filename)
     root = ET.fromstring(content)
     parent_map = {
@@ -93,7 +97,10 @@ def getRootElementAndParentMap(filename):
                 }
     return root, parent_map
 
-def getChapterContents(container):
+# Takes a container and a [name, file, link] chapter list
+# returns a list of cleaned chapters:
+# [heading, [element, ....]]
+def getChapterContents(container, toc_ch_list):
     n = 0
     chapter_list = []
     next_chapt = toc_ch_list[n]
@@ -143,13 +150,9 @@ def getChapterContents(container):
                 
                 else:
                     # append paragraph or image elements to chapter_content 
-                    if element.tag.endswith('p'):
+                    if (element.text and element.text.strip()) or element.tag.endswith('img'):
+                        #Check the parent isnt' the title heading
                         current_chapter_content.append(element)
-                    elif element.tag.endswith('img'):
-                        # Take it if it isnt already in a parent p
-                        parent = parent_map.get(element)
-                        if not parent.tag.endswith('p'):
-                            current_chapter_content.append(element)
 
         # at the end of the file add the final chapter and content to list
         # Add previous chapter & counter to the list, if there was one
@@ -174,7 +177,7 @@ def cleanChapterBody(chapter_cleaning_counter):
     cleaned_content.insert(0, heading)
 
     cleaned_body = ET.Element("body")
-    cleaned_body.extend(cleaned_content)
+    cleaned_body.extend(cleaned_content) # --- Remember to use ET.indent(body) when writing to a file ---
     return cleaned_body
 
 def getCleanChapterContent(chapter_cleaning_counter):
@@ -184,6 +187,7 @@ def getCleanChapterContent(chapter_cleaning_counter):
     for dirty_index, dirty in enumerate(chapter_cleaning_counter[1]):
         clean = None
         # Skip text with a link, like contents pages and indexes
+        # Keep images since they will fail the following text test
         if dirty.get('href'):
             clean = dirty # Don't mess with the links but still keep them
         
@@ -207,17 +211,18 @@ def getCleanChapterContent(chapter_cleaning_counter):
                 if (dirty.text[-1].isalnum() or dirty.text[-1] == ' ' or dirty.text[-1] == ',') or next_element_text.startswith(('"', '"/n')):
                     merge_temp = dirty.text
                     dirty.text = "-MERGED-"
-                
-        if dirty.text != "-MERGED-" and clean != None:
+
+        if dirty.text != "-MERGED-" and clean != None and not dirty.tag.endswith("img"):
             clean.text = clean.text.strip()
             cleaned_content.append(clean)
+        elif dirty.tag.endswith("img"):
+            cleaned_content.append(dirty) # Keep image tags they are fine on their own
     return cleaned_content
 
 book_path = Path(sys.argv[1]).expanduser().resolve()
 
 if not book_path.is_file():
         print(f"Error: File not found: {book_path}")
-        return 1
 
 
 BookProcess(book_path)
