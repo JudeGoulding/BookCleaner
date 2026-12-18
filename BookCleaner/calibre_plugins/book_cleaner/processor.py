@@ -1,20 +1,19 @@
 import sys
-from pathlib import Path
 import xml.etree.ElementTree as ET
+from pathlib import Path
+
 from calibre.ebooks.oeb.polish.container import get_container
-from calibre.ebooks.oeb.polish.toc import from_xpaths, commit_toc
 from calibre.ebooks.oeb.polish.pretty import pretty_all
+from calibre.ebooks.oeb.polish.toc import commit_toc, from_xpaths
 
-# Takes a book's path as input
-# usage calibre-debug ./BookProcessor.py -- ./tests/fixtures/TestBook.epub
-
+# Takes a book's path and outpout path as input
 
 #### Open the book
-def BookProcess(book_path):
+def book_process(book_path, output_path):
     container = get_container(str(book_path), tweak_mode=True)
 
-    # Get Chapter(s)
-    # open toc.ncx and extract napvoint labels and content src
+    #  ---- Get Chapters ----
+    # Open the toc.ncx Table Of Contents page and extract the navpoints
     toc_path = container.name_path_map.get("toc.ncx")
     toc_ch_list = []
     if toc_path:
@@ -246,21 +245,15 @@ def BookProcess(book_path):
 
     /* Paragraphs */
     p {
-        margin: 0;
-        text-align: justify;
+        display: block;
         text-indent: 1.5em;
-    }
-
-    /* Don't indent the first paragraph after a chapter heading */
-    h1 + p {
-        text-indent: 0;
     }
     """
     css_path = "stylesheet.css"
 
     container.replace(css_path, default_style.encode("utf-8"))
     pretty_all(container)
-    container.commit(outpath="./outputs/TestFixedBook.epub")
+    container.commit(outpath=str(output_path))
 
 
 book_path_arg = Path(sys.argv[1]).expanduser().resolve()
@@ -268,5 +261,6 @@ book_path_arg = Path(sys.argv[1]).expanduser().resolve()
 if not book_path_arg.is_file():
     print(f"Error: File not found: {book_path_arg}")
 
+ouput_path = Path("./outputs/TestFixedBook.epub").resolve()
 
-BookProcess(book_path_arg)
+book_process(book_path_arg, ouput_path)
