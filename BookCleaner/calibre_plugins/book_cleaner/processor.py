@@ -46,7 +46,7 @@ def book_process(book_path, output_path):
             # if it is a new chapter, update the counters to follow
             # it must also have the nav element of the chapter in the TOC
             # It has a link fragment if it is in the same file
-            # Therefore when a file ends some things need to be reset 
+            # Therefore when a file ends some things need to be reset
             # and it needs to look for something else
             next_link = (
                 next_chapt[1].split("#")[-1]
